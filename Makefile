@@ -1,0 +1,37 @@
+#
+# Simple Makefile that compiles all .c and .s files in the same folder
+#
+
+# If you move this project you can change the directory
+# to match your GBDK root directory (ex: GBDK_HOME = "C:/GBDK/"
+ifndef GBDK_HOME
+	GBDK_HOME = /opt/gbdk
+endif
+
+LCC = $(GBDK_HOME)/bin/lcc
+
+# GBDK_DEBUG = ON
+ifdef GBDK_DEBUG
+	LCCFLAGS += -debug -v
+endif
+
+
+# You can set the name of the .gb ROM file here
+PROJECTNAME    = downward-spiral
+
+BINS	    = build/$(PROJECTNAME).gb
+CSOURCES   := $(wildcard src/*.c)
+ASMSOURCES := $(wildcard src/*.s)
+
+all:	$(BINS)
+
+compile.bat: Makefile
+	@echo "REM Automatically generated from Makefile" > compile.bat
+	@make -sn | sed y/\\//\\\\/ | sed s/mkdir\ \-p/mkdir/ | grep -v make >> compile.bat
+
+# Compile and link all source files in a single call to LCC
+$(BINS):	$(CSOURCES) $(ASMSOURCES)
+	$(LCC) $(LCCFLAGS) -o $@ $(CSOURCES) $(ASMSOURCES)
+
+clean:
+	cd build && rm -f *.o *.lst *.map *.gb *.ihx *.sym *.cdb *.adb *.asm *.noi *.rst
