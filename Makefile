@@ -21,6 +21,7 @@ PROJECTNAME    = downward-spiral
 
 BINS	    = build/$(PROJECTNAME).gb
 CSOURCES   := $(wildcard src/*.c)
+CSOURCES += $(wildcard assets/*.c)
 ASMSOURCES := $(wildcard src/*.s)
 
 all:	$(BINS)
