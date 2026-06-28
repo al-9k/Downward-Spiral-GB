@@ -1,0 +1,1230 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>GBC Dungeon Viewer</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                background: #0a0a14;
+                color: #c8c8e0;
+                font-family: monospace;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                padding: 16px;
+                min-height: 100vh;
+                user-select: none;
+            }
+            h1 {
+                font-size: 18px;
+                margin-bottom: 8px;
+                letter-spacing: 2px;
+                color: #a0c0e0;
+            }
+            .main-row {
+                display: flex;
+                gap: 16px;
+                align-items: flex-start;
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+            .view-panel {
+                position: relative;
+                border: 2px solid #406090;
+                background: #000;
+                line-height: 0;
+            }
+            .view-panel canvas {
+                display: block;
+            }
+            .grid-overlay {
+                position: absolute;
+                top: 0;
+                left: 0;
+                pointer-events: none;
+            }
+            .side-panel {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+            .minimap-wrap {
+                border: 2px solid #406090;
+                background: #101828;
+                line-height: 0;
+            }
+            .minimap-wrap canvas {
+                display: block;
+            }
+            .info-bar {
+                font-size: 12px;
+                color: #6080a8;
+                text-align: center;
+                line-height: 1.6;
+            }
+            .info-bar span {
+                color: #a0c0e0;
+                font-weight: bold;
+            }
+            .info-bar .pal {
+                font-size: 10px;
+                color: #6080a8;
+            }
+            .bottom-panel {
+                display: flex;
+                gap: 16px;
+                margin-top: 16px;
+                flex-wrap: wrap;
+                justify-content: center;
+                align-items: flex-start;
+            }
+            .sheet-panel,
+            .tilemap-panel {
+                border: 2px solid #406090;
+                background: #101828;
+                overflow: auto;
+                max-height: 440px;
+            }
+            .sheet-panel h3,
+            .tilemap-panel h3 {
+                font-size: 12px;
+                padding: 6px 8px;
+                background: #1a2a3a;
+                color: #a0c0e0;
+                letter-spacing: 1px;
+                position: sticky;
+                top: 0;
+            }
+            .sheet-panel canvas,
+            .tilemap-panel canvas {
+                display: block;
+            }
+            .legend {
+                display: flex;
+                gap: 12px;
+                font-size: 10px;
+                padding: 4px 8px;
+                background: #1a2a3a;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+            .legend-item {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+            }
+            .legend-swatch {
+                width: 10px;
+                height: 10px;
+                border: 1px solid #406090;
+            }
+            .controls {
+                font-size: 10px;
+                color: #6080a8;
+                text-align: center;
+                margin-top: 8px;
+                line-height: 1.8;
+            }
+            .controls kbd {
+                background: #1a2a3a;
+                border: 1px solid #406090;
+                padding: 1px 5px;
+                border-radius: 3px;
+                color: #a0c0e0;
+            }
+            .loading {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                color: #6080a8;
+                font-size: 12px;
+                pointer-events: none;
+                text-align: center;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>⚔ GBC DUNGEON VIEWER ⚔</h1>
+
+        <div class="main-row">
+            <div class="view-panel" id="viewPanel">
+                <canvas id="viewCanvas" width="480" height="432"></canvas>
+                <canvas
+                    class="grid-overlay"
+                    id="gridOverlay"
+                    width="480"
+                    height="432"
+                ></canvas>
+                <div class="loading" id="loadingMsg">Computing views… 0/0</div>
+            </div>
+            <div class="side-panel">
+                <div class="minimap-wrap">
+                    <canvas id="minimap" width="200" height="200"></canvas>
+                </div>
+                <div class="info-bar" id="infoBar">
+                    Pos: <span id="infoPos">-</span><br />
+                    Angle: <span id="infoAngle">-</span><br />
+                    Tiles: <span id="infoTiles">-</span> unique<br />
+                    <span class="pal">#101828 #304068 #6080a8 #a0c0e0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="bottom-panel">
+            <div class="sheet-panel">
+                <h3>TILE SHEET</h3>
+                <div class="legend">
+                    <span>Palette:</span>
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #101828"
+                        ></div>
+                        0 darkest
+                    </div>
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #304068"
+                        ></div>
+                        1 dark-mid
+                    </div>
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #6080a8"
+                        ></div>
+                        2 mid-light
+                    </div>
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #a0c0e0"
+                        ></div>
+                        3 lightest
+                    </div>
+                </div>
+                <canvas id="tileSheet"></canvas>
+            </div>
+            <div class="tilemap-panel">
+                <h3>CURRENT TILE MAP (20×18)</h3>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #102030"
+                        ></div>
+                        fog
+                    </div>
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #20a040"
+                        ></div>
+                        2 colors
+                    </div>
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #c0a020"
+                        ></div>
+                        3 colors
+                    </div>
+                    <div class="legend-item">
+                        <div
+                            class="legend-swatch"
+                            style="background: #c04040"
+                        ></div>
+                        4 colors
+                    </div>
+                </div>
+                <canvas id="tileMapVis"></canvas>
+            </div>
+        </div>
+
+        <div class="controls">
+            <kbd>↑</kbd> Step forward &nbsp; <kbd>←</kbd> Turn left &nbsp;
+            <kbd>→</kbd> Turn right &nbsp; <kbd>T</kbd> Tile grid
+        </div>
+
+        <script>
+            // ═══════════════════════════════════════════════
+            // CONSTANTS
+            // ═══════════════════════════════════════════════
+            const MAP_W = 8,
+                MAP_H = 8;
+            const VIEW_W = 160,
+                VIEW_H = 144;
+            const TILE_SIZE = 8;
+            const TILES_X = 20,
+                TILES_Y = 18;
+            const SCALE = 3;
+            const FOG_DIST = 4.0;
+            const HORIZON = 72;
+            const FOCAL = 80 / Math.tan(Math.PI / 6); // ≈138.56
+
+            const FLOOR = 0,
+                WALL = 1;
+
+            const PALETTE = [
+                [0x10, 0x18, 0x28], // 0: darkest  (fog/distance)
+                [0x30, 0x40, 0x68], // 1: dark-mid (shadowed walls)
+                [0x60, 0x80, 0xa8], // 2: mid-light (lit walls/floor)
+                [0xa0, 0xc0, 0xe0], // 3: lightest  (ceiling/near walls)
+            ];
+
+            // ═══════════════════════════════════════════════
+            // MAP — 8×8 dungeon with corridors, T-junction, dead end
+            // ═══════════════════════════════════════════════
+            const MAP_STR = [
+                "########",
+                "#......#",
+                "#.####.#",
+                "#.#..#.#",
+                "#.#..#.#",
+                "#....#.#",
+                "#.##...#",
+                "########",
+            ];
+
+            const map = [];
+            for (let r = 0; r < MAP_H; r++) {
+                map[r] = [];
+                for (let c = 0; c < MAP_W; c++) {
+                    map[r][c] = MAP_STR[r][c] === "#" ? WALL : FLOOR;
+                }
+            }
+
+            function isFloor(r, c) {
+                return (
+                    r >= 0 &&
+                    r < MAP_H &&
+                    c >= 0 &&
+                    c < MAP_W &&
+                    map[r][c] === FLOOR
+                );
+            }
+
+            function snapToPal(r, g, b) {
+                let best = 0,
+                    bestD = 1e9;
+                for (let i = 0; i < 4; i++) {
+                    const dr = r - PALETTE[i][0],
+                        dg = g - PALETTE[i][1],
+                        db = b - PALETTE[i][2];
+                    const d = dr * dr + dg * dg + db * db;
+                    if (d < bestD) {
+                        bestD = d;
+                        best = i;
+                    }
+                }
+                return best;
+            }
+
+            // ═══════════════════════════════════════════════
+            // WALL FACE DETECTION (unchanged — geometry is static)
+            // ═══════════════════════════════════════════════
+            function getWallFaces() {
+                const faces = [];
+                for (let r = 0; r < MAP_H; r++) {
+                    for (let c = 0; c < MAP_W; c++) {
+                        if (map[r][c] !== WALL) continue;
+                        // North face (y=r, normal 0,-1)
+                        if (r === 0 || map[r - 1][c] === FLOOR)
+                            faces.push({
+                                x1: c,
+                                y1: r,
+                                x2: c + 1,
+                                y2: r,
+                                nx: 0,
+                                ny: -1,
+                                cx: c + 0.5,
+                                cy: r,
+                            });
+                        // East face (x=c+1, normal 1,0)
+                        if (c === MAP_W - 1 || map[r][c + 1] === FLOOR)
+                            faces.push({
+                                x1: c + 1,
+                                y1: r,
+                                x2: c + 1,
+                                y2: r + 1,
+                                nx: 1,
+                                ny: 0,
+                                cx: c + 1,
+                                cy: r + 0.5,
+                            });
+                        // South face (y=r+1, normal 0,1)
+                        if (r === MAP_H - 1 || map[r + 1][c] === FLOOR)
+                            faces.push({
+                                x1: c,
+                                y1: r + 1,
+                                x2: c + 1,
+                                y2: r + 1,
+                                nx: 0,
+                                ny: 1,
+                                cx: c + 0.5,
+                                cy: r + 1,
+                            });
+                        // West face (x=c, normal -1,0)
+                        if (c === 0 || map[r][c - 1] === FLOOR)
+                            faces.push({
+                                x1: c,
+                                y1: r,
+                                x2: c,
+                                y2: r + 1,
+                                nx: -1,
+                                ny: 0,
+                                cx: c,
+                                cy: r + 0.5,
+                            });
+                    }
+                }
+                return faces;
+            }
+            const ALL_WALL_FACES = getWallFaces();
+
+            // ═══════════════════════════════════════════════
+            // GEOMETRIC PROJECTION — arbitrary angle (degrees)
+            // 0° = North, 90° = East, 180° = South, 270° = West
+            // ═══════════════════════════════════════════════
+            function projectPoint(wx, wy, wz, px, py, angleDeg) {
+                const dx = wx - px;
+                const dy = wy - py;
+                const rad = (angleDeg * Math.PI) / 180;
+                const sinA = Math.sin(rad);
+                const cosA = Math.cos(rad);
+
+                // Forward = (sinθ, -cosθ) for 0°=North
+                // Right   = (cosθ,  sinθ)  (90° clockwise from forward)
+                const fwd = dx * sinA - dy * cosA;
+                const lat = dx * cosA + dy * sinA;
+
+                const safeFwd = Math.max(fwd, 0.001);
+                const sx = 80 + (FOCAL * lat) / safeFwd;
+                const sy = HORIZON - (FOCAL * (wz - 0.5)) / safeFwd;
+                return { x: sx, y: sy, dist: safeFwd, rawFwd: fwd };
+            }
+
+            function facePotentiallyVisible(face, px, py, angleDeg) {
+                // Is the player in front of the face plane?
+                const dot = (px - face.cx) * face.nx + (py - face.cy) * face.ny;
+                if (dot <= 0) return false;
+
+                // Project both base endpoints; check screen-x overlap
+                const p1 = projectPoint(
+                    face.x1,
+                    face.y1,
+                    0.5,
+                    px,
+                    py,
+                    angleDeg,
+                );
+                const p2 = projectPoint(
+                    face.x2,
+                    face.y2,
+                    0.5,
+                    px,
+                    py,
+                    angleDeg,
+                );
+                if (p1.rawFwd <= 0.001 && p2.rawFwd <= 0.001) return false;
+
+                const mnX = Math.min(p1.x, p2.x),
+                    mxX = Math.max(p1.x, p2.x);
+                return mxX >= -60 && mnX <= VIEW_W + 60;
+            }
+
+            // ═══════════════════════════════════════════════
+            // RENDER A SINGLE VIEW — given player position (px,py) and facing angle
+            // ═══════════════════════════════════════════════
+            function renderView(px, py, angleDeg) {
+                const canvas = document.createElement("canvas");
+                canvas.width = VIEW_W;
+                canvas.height = VIEW_H;
+                const ctx = canvas.getContext("2d");
+
+                // Distance buffer (per-pixel world distance for fog)
+                const distBuf = new Float32Array(VIEW_W * VIEW_H);
+                distBuf.fill(999);
+
+                // ── Ceiling: lightest at top → darkest at horizon ──
+                for (let y = 0; y < HORIZON; y++) {
+                    const t = y / HORIZON;
+                    const r =
+                        (PALETTE[3][0] + (PALETTE[0][0] - PALETTE[3][0]) * t) |
+                        0;
+                    const g =
+                        (PALETTE[3][1] + (PALETTE[0][1] - PALETTE[3][1]) * t) |
+                        0;
+                    const b =
+                        (PALETTE[3][2] + (PALETTE[0][2] - PALETTE[3][2]) * t) |
+                        0;
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
+                    ctx.fillRect(0, y, VIEW_W, 1);
+                    const d = (FOCAL * 0.5) / Math.max(0.5, HORIZON - y);
+                    const base = y * VIEW_W;
+                    for (let x = 0; x < VIEW_W; x++) distBuf[base + x] = d;
+                }
+
+                // ── Floor: darkest at horizon → mid-light at bottom ──
+                for (let y = HORIZON; y < VIEW_H; y++) {
+                    const t = (y - HORIZON) / (VIEW_H - HORIZON);
+                    const r =
+                        (PALETTE[0][0] + (PALETTE[2][0] - PALETTE[0][0]) * t) |
+                        0;
+                    const g =
+                        (PALETTE[0][1] + (PALETTE[2][1] - PALETTE[0][1]) * t) |
+                        0;
+                    const b =
+                        (PALETTE[0][2] + (PALETTE[2][2] - PALETTE[0][2]) * t) |
+                        0;
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
+                    ctx.fillRect(0, y, VIEW_W, 1);
+                    const d = (FOCAL * 0.5) / Math.max(0.5, y - HORIZON);
+                    const base = y * VIEW_W;
+                    for (let x = 0; x < VIEW_W; x++) distBuf[base + x] = d;
+                }
+
+                // ── Collect visible wall faces ──
+                const visibleFaces = [];
+                const rad = (angleDeg * Math.PI) / 180;
+                const fwdX = Math.sin(rad),
+                    fwdY = -Math.cos(rad);
+
+                for (const face of ALL_WALL_FACES) {
+                    if (!facePotentiallyVisible(face, px, py, angleDeg))
+                        continue;
+
+                    const b1 = projectPoint(
+                        face.x1,
+                        face.y1,
+                        0,
+                        px,
+                        py,
+                        angleDeg,
+                    );
+                    const b2 = projectPoint(
+                        face.x2,
+                        face.y2,
+                        0,
+                        px,
+                        py,
+                        angleDeg,
+                    );
+                    const t1 = projectPoint(
+                        face.x1,
+                        face.y1,
+                        1,
+                        px,
+                        py,
+                        angleDeg,
+                    );
+                    const t2 = projectPoint(
+                        face.x2,
+                        face.y2,
+                        1,
+                        px,
+                        py,
+                        angleDeg,
+                    );
+
+                    const avgDist = (b1.dist + b2.dist + t1.dist + t2.dist) / 4;
+                    const mnX = Math.min(b1.x, b2.x, t1.x, t2.x);
+                    const mxX = Math.max(b1.x, b2.x, t1.x, t2.x);
+                    if (mxX < 0 || mnX > VIEW_W) continue;
+
+                    visibleFaces.push({
+                        b1,
+                        b2,
+                        t1,
+                        t2,
+                        avgDist,
+                        nx: face.nx,
+                        ny: face.ny,
+                    });
+                }
+
+                // Sort far→near (painter's algorithm)
+                visibleFaces.sort((a, b) => b.avgDist - a.avgDist);
+
+                // ── Draw wall faces ──
+                for (const vf of visibleFaces) {
+                    const dotNF = vf.nx * fwdX + vf.ny * fwdY;
+                    const d = vf.avgDist;
+
+                    // Distance-based palette index
+                    let pal;
+                    if (d < 1.5) pal = 3;
+                    else if (d < 3.0) pal = 2;
+                    else if (d < 5.0) pal = 1;
+                    else pal = 0;
+
+                    // Side walls (normal perpendicular to facing) one step darker
+                    if (Math.abs(dotNF) < 0.3) pal = Math.max(0, pal - 1);
+
+                    const [cr, cg, cb] = PALETTE[pal];
+                    ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+                    ctx.beginPath();
+                    ctx.moveTo(vf.t1.x, vf.t1.y);
+                    ctx.lineTo(vf.t2.x, vf.t2.y);
+                    ctx.lineTo(vf.b2.x, vf.b2.y);
+                    ctx.lineTo(vf.b1.x, vf.b1.y);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Subtle outline for wall edges
+                    const [or, og, ob] =
+                        pal > 0 ? PALETTE[pal - 1] : PALETTE[0];
+                    ctx.strokeStyle = `rgb(${or},${og},${ob})`;
+                    ctx.lineWidth = 0.5;
+                    ctx.stroke();
+
+                    // Fill distance buffer (bounding-box approximation)
+                    const topY = Math.max(
+                        0,
+                        Math.floor(Math.min(vf.t1.y, vf.t2.y)),
+                    );
+                    const botY = Math.min(
+                        VIEW_H - 1,
+                        Math.ceil(Math.max(vf.b1.y, vf.b2.y)),
+                    );
+                    const lftX = Math.max(
+                        0,
+                        Math.floor(
+                            Math.min(vf.b1.x, vf.b2.x, vf.t1.x, vf.t2.x),
+                        ),
+                    );
+                    const rgtX = Math.min(
+                        VIEW_W - 1,
+                        Math.ceil(Math.max(vf.b1.x, vf.b2.x, vf.t1.x, vf.t2.x)),
+                    );
+                    for (let y = topY; y <= botY; y++) {
+                        const base = y * VIEW_W;
+                        for (let x = lftX; x <= rgtX; x++)
+                            distBuf[base + x] = vf.avgDist;
+                    }
+                }
+
+                // ── Snap all pixels to global palette ──
+                const imgData = ctx.getImageData(0, 0, VIEW_W, VIEW_H);
+                const pix = imgData.data;
+                for (let i = 0; i < pix.length; i += 4) {
+                    const idx = snapToPal(pix[i], pix[i + 1], pix[i + 2]);
+                    pix[i] = PALETTE[idx][0];
+                    pix[i + 1] = PALETTE[idx][1];
+                    pix[i + 2] = PALETTE[idx][2];
+                    pix[i + 3] = 255;
+                }
+                return { imageData: imgData, distBuf };
+            }
+
+            // ═══════════════════════════════════════════════
+            // TILE EXTRACTION
+            // ═══════════════════════════════════════════════
+            function extractTiles(imageData, distBuf) {
+                const tileMap = [];
+                const fogMap = [];
+                const data = imageData.data;
+
+                for (let ty = 0; ty < TILES_Y; ty++) {
+                    tileMap[ty] = [];
+                    fogMap[ty] = [];
+                    for (let tx = 0; tx < TILES_X; tx++) {
+                        // Fog check: average world distance in this tile
+                        let dSum = 0;
+                        const x0 = tx * TILE_SIZE,
+                            y0 = ty * TILE_SIZE;
+                        for (let dy = 0; dy < TILE_SIZE; dy++) {
+                            const base = (y0 + dy) * VIEW_W;
+                            for (let dx = 0; dx < TILE_SIZE; dx++)
+                                dSum += distBuf[base + x0 + dx];
+                        }
+                        fogMap[ty][tx] = dSum / 64 > FOG_DIST;
+
+                        // Extract 8×8 tile as palette indices
+                        const tile = new Uint8Array(64);
+                        for (let dy = 0; dy < TILE_SIZE; dy++) {
+                            for (let dx = 0; dx < TILE_SIZE; dx++) {
+                                const i = ((y0 + dy) * VIEW_W + x0 + dx) * 4;
+                                tile[dy * TILE_SIZE + dx] = snapToPal(
+                                    data[i],
+                                    data[i + 1],
+                                    data[i + 2],
+                                );
+                            }
+                        }
+                        tileMap[ty][tx] = tile;
+                    }
+                }
+                return { tileMap, fogMap };
+            }
+
+            function tileHash(tile) {
+                let h = "";
+                for (let i = 0; i < 64; i++)
+                    h += String.fromCharCode(48 + tile[i]);
+                return h;
+            }
+
+            function tileColorCount(tile) {
+                const s = new Set();
+                for (let i = 0; i < 64; i++) s.add(tile[i]);
+                return s.size;
+            }
+
+            // ═══════════════════════════════════════════════
+            // VIEW PRE-COMPUTATION DATA STRUCTURES
+            // ═══════════════════════════════════════════════
+            // allViews keyed by "r,c,angle" for cardinal+rotation,
+            // and "hr,c,angle" for half-step (h prefix)
+            const allViews = {};
+            let tileSheetData = null; // array of Uint8Array(64) — pixel data for each sheet tile
+            let tileSheetColors = null; // array of numColors per sheet tile
+            let tileSheetSize = 0;
+
+            // ═══════════════════════════════════════════════
+            // PRE-COMPUTE ALL VIEWS (chunked async)
+            // ═══════════════════════════════════════════════
+            const CARDINAL_ANGLES = [0, 90, 180, 270];
+            const ROTATION_ANGLES = [30, 60, 120, 150, 210, 240, 300, 330];
+
+            function precomputeAllViews(onProgress, onDone) {
+                // Gather floor cells
+                const floorCells = [];
+                for (let r = 0; r < MAP_H; r++)
+                    for (let c = 0; c < MAP_W; c++)
+                        if (map[r][c] === FLOOR) floorCells.push({ r, c });
+
+                // Build work queue: [type, r, c, angle, halfStep?]
+                const work = [];
+                for (const { r, c } of floorCells) {
+                    // Cardinal views
+                    for (const ang of CARDINAL_ANGLES)
+                        work.push({ r, c, angle: ang, half: false });
+                    // Rotation interpolation frames
+                    for (const ang of ROTATION_ANGLES)
+                        work.push({ r, c, angle: ang, half: false });
+                    // Half-step forward frames (one per cardinal direction)
+                    for (const ang of CARDINAL_ANGLES)
+                        work.push({ r, c, angle: ang, half: true });
+                }
+
+                const total = work.length;
+                const tileSheetMap = new Map();
+
+                // Tile 0 = all-darkest (fog tile)
+                const fogTile = new Uint8Array(64);
+                fogTile.fill(0);
+                tileSheetMap.set(tileHash(fogTile), 0);
+
+                let nextSheetIdx = 1;
+                let done = 0;
+
+                function processBatch(startIdx, batchSize) {
+                    const end = Math.min(startIdx + batchSize, total);
+                    for (let i = startIdx; i < end; i++) {
+                        const w = work[i];
+                        let px, py, key;
+                        if (w.half) {
+                            // Half-step: midpoint between current and next tile center
+                            const rad = (w.angle * Math.PI) / 180;
+                            px = w.c + 0.5 + 0.5 * Math.sin(rad);
+                            py = w.r + 0.5 - 0.5 * Math.cos(rad);
+                            key = `h${w.r},${w.c},${w.angle}`;
+                        } else {
+                            px = w.c + 0.5;
+                            py = w.r + 0.5;
+                            key = `${w.r},${w.c},${w.angle}`;
+                        }
+
+                        const { imageData, distBuf } = renderView(
+                            px,
+                            py,
+                            w.angle,
+                        );
+                        const { tileMap, fogMap } = extractTiles(
+                            imageData,
+                            distBuf,
+                        );
+
+                        const tileIndices = [];
+                        const tileColors = [];
+                        for (let ty = 0; ty < TILES_Y; ty++) {
+                            for (let tx = 0; tx < TILES_X; tx++) {
+                                if (fogMap[ty][tx]) {
+                                    tileIndices.push(0);
+                                    tileColors.push(1);
+                                } else {
+                                    const tile = tileMap[ty][tx];
+                                    const hash = tileHash(tile);
+                                    let idx = tileSheetMap.get(hash);
+                                    if (idx === undefined) {
+                                        idx = nextSheetIdx++;
+                                        tileSheetMap.set(hash, idx);
+                                    }
+                                    tileIndices.push(idx);
+                                    tileColors.push(tileColorCount(tile));
+                                }
+                            }
+                        }
+                        allViews[key] = { tileIndices, tileColors };
+                        done++;
+                    }
+
+                    onProgress(done, total);
+
+                    if (end < total) {
+                        // Yield to browser, then continue
+                        setTimeout(() => processBatch(end, batchSize), 0);
+                    } else {
+                        // All done — build reverse tile sheet
+                        const tsc = new Array(tileSheetMap.size);
+                        tsc.fill(1); // default 1 color
+                        tsc[0] = 1; // fog tile
+                        const tsd = new Array(tileSheetMap.size);
+                        for (const [hash, idx] of tileSheetMap) {
+                            const tile = new Uint8Array(64);
+                            for (let j = 0; j < 64; j++)
+                                tile[j] = hash.charCodeAt(j) - 48;
+                            tsd[idx] = tile;
+                            if (idx > 0) tsc[idx] = tileColorCount(tile);
+                        }
+                        tileSheetData = tsd;
+                        tileSheetColors = tsc;
+                        tileSheetSize = tileSheetMap.size;
+                        onDone();
+                    }
+                }
+
+                processBatch(0, 5); // 5 views per batch
+            }
+
+            // ═══════════════════════════════════════════════
+            // STATE
+            // ═══════════════════════════════════════════════
+            let playerR = 1,
+                playerC = 1;
+            let playerAngle = 90; // 0=N, 90=E, 180=S, 270=W
+            let showGrid = false;
+            let animating = false; // block input during animation
+
+            // ═══════════════════════════════════════════════
+            // CANVAS REFERENCES
+            // ═══════════════════════════════════════════════
+            const viewCanvas = document.getElementById("viewCanvas");
+            const viewCtx = viewCanvas.getContext("2d");
+            const gridOverlay = document.getElementById("gridOverlay");
+            const gridCtx = gridOverlay.getContext("2d");
+            const minimapCvs = document.getElementById("minimap");
+            const minimapCtx = minimapCvs.getContext("2d");
+            const sheetCvs = document.getElementById("tileSheet");
+            const sheetCtx = sheetCvs.getContext("2d");
+            const tmvCvs = document.getElementById("tileMapVis");
+            const tmvCtx = tmvCvs.getContext("2d");
+
+            // ═══════════════════════════════════════════════
+            // VIEW LOOKUP
+            // ═══════════════════════════════════════════════
+            function getView(r, c, angle) {
+                return allViews[`${r},${c},${angle}`] || null;
+            }
+
+            function getHalfStepView(r, c, angle) {
+                return allViews[`h${r},${c},${angle}`] || null;
+            }
+
+            // ═══════════════════════════════════════════════
+            // DISPLAY
+            // ═══════════════════════════════════════════════
+            function drawMainView(view) {
+                if (!view || !tileSheetData) return;
+                const off = document.createElement("canvas");
+                off.width = VIEW_W;
+                off.height = VIEW_H;
+                const oc = off.getContext("2d");
+                const img = oc.createImageData(VIEW_W, VIEW_H);
+                const p = img.data;
+
+                for (let ty = 0; ty < TILES_Y; ty++) {
+                    for (let tx = 0; tx < TILES_X; tx++) {
+                        const tile =
+                            tileSheetData[view.tileIndices[ty * TILES_X + tx]];
+                        for (let dy = 0; dy < TILE_SIZE; dy++) {
+                            for (let dx = 0; dx < TILE_SIZE; dx++) {
+                                const pi = tile[dy * TILE_SIZE + dx];
+                                const i =
+                                    ((ty * TILE_SIZE + dy) * VIEW_W +
+                                        tx * TILE_SIZE +
+                                        dx) *
+                                    4;
+                                p[i] = PALETTE[pi][0];
+                                p[i + 1] = PALETTE[pi][1];
+                                p[i + 2] = PALETTE[pi][2];
+                                p[i + 3] = 255;
+                            }
+                        }
+                    }
+                }
+                oc.putImageData(img, 0, 0);
+                viewCtx.imageSmoothingEnabled = false;
+                viewCtx.clearRect(0, 0, VIEW_W * SCALE, VIEW_H * SCALE);
+                viewCtx.drawImage(off, 0, 0, VIEW_W * SCALE, VIEW_H * SCALE);
+                drawGridOverlay();
+            }
+
+            function drawGridOverlay() {
+                gridCtx.clearRect(0, 0, VIEW_W * SCALE, VIEW_H * SCALE);
+                if (!showGrid) return;
+                gridCtx.strokeStyle = "rgba(255,255,255,0.25)";
+                gridCtx.lineWidth = 0.5;
+                for (let tx = 1; tx < TILES_X; tx++) {
+                    const x = tx * TILE_SIZE * SCALE;
+                    gridCtx.beginPath();
+                    gridCtx.moveTo(x, 0);
+                    gridCtx.lineTo(x, VIEW_H * SCALE);
+                    gridCtx.stroke();
+                }
+                for (let ty = 1; ty < TILES_Y; ty++) {
+                    const y = ty * TILE_SIZE * SCALE;
+                    gridCtx.beginPath();
+                    gridCtx.moveTo(0, y);
+                    gridCtx.lineTo(VIEW_W * SCALE, y);
+                    gridCtx.stroke();
+                }
+            }
+
+            function drawMinimap() {
+                const CS = 22,
+                    PAD = 8;
+                const SZ = MAP_W * CS + PAD * 2;
+                minimapCvs.width = SZ;
+                minimapCvs.height = SZ;
+                minimapCtx.clearRect(0, 0, SZ, SZ);
+
+                for (let r = 0; r < MAP_H; r++) {
+                    for (let c = 0; c < MAP_W; c++) {
+                        const x = PAD + c * CS,
+                            y = PAD + r * CS;
+                        if (map[r][c] === WALL) {
+                            minimapCtx.fillStyle = "#304068";
+                            minimapCtx.fillRect(x, y, CS, CS);
+                            minimapCtx.strokeStyle = "#1a2a4a";
+                            minimapCtx.lineWidth = 1;
+                            minimapCtx.strokeRect(x, y, CS, CS);
+                        } else {
+                            minimapCtx.fillStyle = "#0a0f1a";
+                            minimapCtx.fillRect(x, y, CS, CS);
+                        }
+                    }
+                }
+
+                const cx = PAD + playerC * CS + CS / 2;
+                const cy = PAD + playerR * CS + CS / 2;
+
+                // Player dot
+                minimapCtx.fillStyle = "#ffcc00";
+                minimapCtx.beginPath();
+                minimapCtx.arc(cx, cy, CS * 0.28, 0, Math.PI * 2);
+                minimapCtx.fill();
+
+                // Facing arrow
+                const rad = (playerAngle * Math.PI) / 180;
+                const aLen = CS * 0.42;
+                const ax = cx + Math.sin(rad) * aLen;
+                const ay = cy - Math.cos(rad) * aLen;
+
+                minimapCtx.strokeStyle = "#ffcc00";
+                minimapCtx.lineWidth = 2;
+                minimapCtx.beginPath();
+                minimapCtx.moveTo(cx, cy);
+                minimapCtx.lineTo(ax, ay);
+                minimapCtx.stroke();
+
+                // Arrowhead
+                const head = 5;
+                const perpX = Math.cos(rad),
+                    perpY = Math.sin(rad);
+                minimapCtx.fillStyle = "#ffcc00";
+                minimapCtx.beginPath();
+                minimapCtx.moveTo(ax, ay);
+                minimapCtx.lineTo(
+                    ax - Math.sin(rad) * head + perpX * head * 0.6,
+                    ay + Math.cos(rad) * head + perpY * head * 0.6,
+                );
+                minimapCtx.lineTo(
+                    ax - Math.sin(rad) * head - perpX * head * 0.6,
+                    ay + Math.cos(rad) * head - perpY * head * 0.6,
+                );
+                minimapCtx.closePath();
+                minimapCtx.fill();
+            }
+
+            function drawTileSheet() {
+                if (!tileSheetData) return;
+                const N = tileSheetData.length;
+                const cols = Math.ceil(Math.sqrt(N));
+                const rows = Math.ceil(N / cols);
+                const DS = 12;
+                sheetCvs.width = cols * (DS + 1) + 1;
+                sheetCvs.height = rows * (DS + 1) + 1;
+                sheetCtx.clearRect(0, 0, sheetCvs.width, sheetCvs.height);
+                sheetCtx.imageSmoothingEnabled = false;
+
+                for (let i = 0; i < N; i++) {
+                    const cx = i % cols,
+                        ry = Math.floor(i / cols);
+                    const sx = cx * (DS + 1) + 1,
+                        sy = ry * (DS + 1) + 1;
+                    const off = document.createElement("canvas");
+                    off.width = TILE_SIZE;
+                    off.height = TILE_SIZE;
+                    const oc = off.getContext("2d");
+                    const img = oc.createImageData(TILE_SIZE, TILE_SIZE);
+                    const p = img.data;
+                    const tile = tileSheetData[i];
+                    for (let y = 0; y < TILE_SIZE; y++) {
+                        for (let x = 0; x < TILE_SIZE; x++) {
+                            const pi = tile[y * TILE_SIZE + x];
+                            const idx = (y * TILE_SIZE + x) * 4;
+                            p[idx] = PALETTE[pi][0];
+                            p[idx + 1] = PALETTE[pi][1];
+                            p[idx + 2] = PALETTE[pi][2];
+                            p[idx + 3] = 255;
+                        }
+                    }
+                    oc.putImageData(img, 0, 0);
+                    sheetCtx.drawImage(
+                        off,
+                        0,
+                        0,
+                        TILE_SIZE,
+                        TILE_SIZE,
+                        sx,
+                        sy,
+                        DS,
+                        DS,
+                    );
+                }
+            }
+
+            function drawTileMapVis(view) {
+                if (!view || !tileSheetColors) return;
+                const DS = 10;
+                const W = TILES_X * (DS + 1) + 1,
+                    H = TILES_Y * (DS + 1) + 1;
+                tmvCvs.width = W;
+                tmvCvs.height = H;
+                tmvCtx.clearRect(0, 0, W, H);
+
+                for (let ty = 0; ty < TILES_Y; ty++) {
+                    for (let tx = 0; tx < TILES_X; tx++) {
+                        const idx = view.tileIndices[ty * TILES_X + tx];
+                        const nc = tileSheetColors[idx] || 1;
+                        let color;
+                        if (nc <= 1) color = "#102030";
+                        else if (nc === 2) color = "#20a040";
+                        else if (nc === 3) color = "#c0a020";
+                        else color = "#c04040";
+                        tmvCtx.fillStyle = color;
+                        tmvCtx.fillRect(
+                            tx * (DS + 1) + 1,
+                            ty * (DS + 1) + 1,
+                            DS,
+                            DS,
+                        );
+                    }
+                }
+            }
+
+            function updateInfo() {
+                document.getElementById("infoPos").textContent =
+                    `(${playerC}, ${playerR})`;
+                document.getElementById("infoAngle").textContent =
+                    `${playerAngle}°`;
+                document.getElementById("infoTiles").textContent =
+                    tileSheetSize;
+            }
+
+            function refreshAll() {
+                const view = getView(playerR, playerC, playerAngle);
+                drawMainView(view);
+                drawMinimap();
+                drawTileMapVis(view);
+                updateInfo();
+            }
+
+            // ═══════════════════════════════════════════════
+            // ANIMATION SYSTEM
+            // ═══════════════════════════════════════════════
+            function showFrame(r, c, angle) {
+                const view = angle !== undefined ? getView(r, c, angle) : null;
+                if (view) {
+                    drawMainView(view);
+                    drawTileMapVis(view);
+                }
+            }
+
+            function showHalfStepFrame(r, c, angle) {
+                const view = getHalfStepView(r, c, angle);
+                if (view) {
+                    drawMainView(view);
+                    drawTileMapVis(view);
+                }
+            }
+
+            // Step-forward animation:
+            // Frame 0 (0ms):   current cardinal view
+            // Frame 1 (100ms): half-step view
+            // Frame 2 (200ms): next-tile cardinal view → commit position
+            function animateStep() {
+                const rad = (playerAngle * Math.PI) / 180;
+                const dr = Math.round(-Math.cos(rad));
+                const dc = Math.round(Math.sin(rad));
+                const nr = playerR + dr,
+                    nc = playerC + dc;
+                if (!isFloor(nr, nc)) return; // blocked
+
+                animating = true;
+                const curR = playerR,
+                    curC = playerC,
+                    ang = playerAngle;
+
+                // Frame 0: show current
+                showFrame(curR, curC, ang);
+                drawMinimap();
+
+                // Frame 1 (100ms): half-step
+                setTimeout(() => {
+                    if (!animating) return;
+                    showHalfStepFrame(curR, curC, ang);
+                    drawMinimap();
+                }, 100);
+
+                // Frame 2 (200ms): commit to next tile
+                setTimeout(() => {
+                    if (!animating) return;
+                    playerR = nr;
+                    playerC = nc;
+                    showFrame(playerR, playerC, ang);
+                    drawMinimap();
+                    updateInfo();
+                    animating = false;
+                }, 200);
+            }
+
+            // Turn animation (right = clockwise):
+            // Frame 0 (0ms):   current cardinal
+            // Frame 1 (100ms): +30° interp
+            // Frame 2 (200ms): +60° interp
+            // Frame 3 (300ms): new cardinal → commit angle
+            function animateTurn(delta) {
+                animating = true;
+                const curR = playerR,
+                    curC = playerC;
+                const startAngle = playerAngle;
+                const endAngle = (((startAngle + delta) % 360) + 360) % 360;
+                const mid1 = (((startAngle + delta / 3) % 360) + 360) % 360;
+                const mid2 =
+                    (((startAngle + (delta * 2) / 3) % 360) + 360) % 360;
+
+                // Frame 0: show current
+                showFrame(curR, curC, startAngle);
+                drawMinimap();
+
+                // Frame 1 (100ms): interp 1
+                setTimeout(() => {
+                    if (!animating) return;
+                    showFrame(curR, curC, mid1);
+                    drawMinimap();
+                }, 100);
+
+                // Frame 2 (200ms): interp 2
+                setTimeout(() => {
+                    if (!animating) return;
+                    showFrame(curR, curC, mid2);
+                    drawMinimap();
+                }, 200);
+
+                // Frame 3 (300ms): commit
+                setTimeout(() => {
+                    if (!animating) return;
+                    playerAngle = endAngle;
+                    showFrame(curR, curC, endAngle);
+                    drawMinimap();
+                    updateInfo();
+                    animating = false;
+                }, 300);
+            }
+
+            // ═══════════════════════════════════════════════
+            // INPUT
+            // ═══════════════════════════════════════════════
+            document.addEventListener("keydown", (e) => {
+                if (animating) return; // block during animation
+                switch (e.key) {
+                    case "ArrowUp":
+                        e.preventDefault();
+                        animateStep();
+                        break;
+                    case "ArrowLeft":
+                        e.preventDefault();
+                        animateTurn(-90);
+                        break;
+                    case "ArrowRight":
+                        e.preventDefault();
+                        animateTurn(90);
+                        break;
+                    case "t":
+                    case "T":
+                        e.preventDefault();
+                        showGrid = !showGrid;
+                        drawGridOverlay();
+                        break;
+                }
+            });
+
+            // ═══════════════════════════════════════════════
+            // INIT
+            // ═══════════════════════════════════════════════
+            function init() {
+                viewCtx.fillStyle = "#101828";
+                viewCtx.fillRect(0, 0, VIEW_W * SCALE, VIEW_H * SCALE);
+                viewCtx.fillStyle = "#6080a8";
+                viewCtx.font = "14px monospace";
+                viewCtx.textAlign = "center";
+                viewCtx.fillText(
+                    "Pre-computing…",
+                    (VIEW_W * SCALE) / 2,
+                    (VIEW_H * SCALE) / 2 - 10,
+                );
+
+                document.getElementById("loadingMsg").textContent =
+                    "Computing views… 0/0";
+
+                setTimeout(() => {
+                    precomputeAllViews(
+                        (done, total) => {
+                            document.getElementById("loadingMsg").textContent =
+                                `Computing views… ${done}/${total}`;
+                        },
+                        () => {
+                            document.getElementById(
+                                "loadingMsg",
+                            ).style.display = "none";
+                            drawTileSheet();
+                            refreshAll();
+                        },
+                    );
+                }, 50);
+            }
+
+            init();
+        </script>
+    </body>
+</html>
